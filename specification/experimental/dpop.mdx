@@ -278,6 +278,49 @@ The ±5 minute bound balances security and usability. MCP servers MAY enforce a 
 
 For high-security environments, MCP servers SHOULD implement server-provided nonces as described in [RFC 9449 Section 9](https://datatracker.ietf.org/doc/html/rfc9449#section-9) to further limit proof lifetime, even if it is stateless (see [Stateless Operation and DPoP Proof Replay Protection](#stateless-operation-and-dpop-proof-replay-protection)).
 
+### DPoP Proof Replay {#dpop-proof-replay}
+
+DPoP-bound access tokens provide stronger protection than bearer tokens. A stolen bearer token can be presented by anyone, from anywhere, for its entire lifetime. A stolen DPoP-bound token is unusable without a valid proof signed with the client's key. The residual risk is replay of the proof itself.
+
+#### Replay Risk in MCP
+
+A DPoP proof binds to the HTTP method (`htm`) and target URI (`htu`), but not to the request body. MCP operations commonly `POST` to the same endpoint, so these claims provide little isolation between operations. An attacker who captures both a valid proof and its associated access token can replay them within the proof validity window, potentially with a different JSON-RPC request body. Without additional replay detection, the MCP server cannot distinguish this reuse from a legitimate request.
+
+#### Minimizing Proof Capture
+
+Replaying a proof first requires capturing one. The baseline MCP Authorization specification requires TLS in accordance with [OAuth 2.1 Section 1.5](https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-13#section-1.5), which protects proofs and access tokens in transit between the MCP client and MCP server. Capture risks remain at the endpoints and at intermediaries. Proofs can appear in request logs, be captured by TLS-terminating proxies or traffic inspection systems, or be exfiltrated by malware. These channels expose proofs in the same way they expose access tokens. The mitigations below limit what an attacker can do with a captured proof.
+
+#### Levels of Protection
+
+How strongly an individual proof is protected against replay depends on which of the mitigations described in [RFC 9449 Section 11.1](https://www.rfc-editor.org/rfc/rfc9449.html#section-11.1) a server deploys. MCP servers can address the risk with increasing levels of protection:
+
+1. **Proof validity window** (baseline, required by this profile). Limits how long a captured proof remains usable (see [Proof Validity Window](#proof-validity-window)).
+2. **Stateless replay mitigation.** Narrower validity windows and reusable, time-limited server-provided nonces further limit when a captured proof can be replayed, without requiring server-side state (see [Stateless Operation and DPoP Proof Replay Protection](#stateless-operation-and-dpop-proof-replay-protection)).
+3. **Single-use proof enforcement.** Strict per-request nonces or `jti` tracking prevent a captured proof from being accepted more than once.
+#### Replay Protection with Nonces
+
+
+MCP servers can address the risk with increasing levels of protection:
+
+1. **Proof validity window** (baseline, required by this profile). Limits how long a captured proof remains usable (see [Proof Validity Window](#proof-validity-window)). The window is checked against the `iat` claim, a timestamp asserted by the client.
+2. Server-controlled proof lifetime. A server-provided nonce limits the lifetime of a DPoP proof ([RFC 9449 Section 11.1](https://www.rfc-editor.org/rfc/rfc9449.html#section-11.1)). A valid proof must be created after the server supplies the nonce. This prevents the use of pre-generated proofs ([RFC 9449 Section 11.2](https://www.rfc-editor.org/rfc/rfc9449.html#section-11.2)). A nonce containing a server-issued timestamp also bounds the replay window without relying on the iat timestamp or the client clock. The server can verify the nonce without keeping state. A captured proof remains replayable while its nonce is accepted. A stateless nonce construction for MCP servers is described in [Stateless Operation and DPoP Proof Replay Protection](https://github.com/modelcontextprotocol/ext-auth/pull/38/changes#stateless-operation-and-dpop-proof-replay-protection).
+3. Single-use proof enforcement. Prevents a captured proof from being accepted more than once. A server can track accepted jti values and reject a proof whose jti has been seen before, as described in [RFC 9449 Section 11.1](https://www.rfc-editor.org/rfc/rfc9449.html#section-11.1). A jti value needs to be tracked only for as long as the proof would otherwise be accepted. This applies with or without nonces. Alternatively, a server can issue a unique nonce per request and accept each nonce exactly once.
+
+MCP servers are responsible for selecting mitigations based on their risk assessment. To maximize interoperability, MCP clients are required to support every mitigation. [Access Token Presentation](#access-token-presentation) and [RFC 9449 Section 4.2](https://www.rfc-editor.org/rfc/rfc9449.html#section-4.2) require the proof claims these mitigations check, and [Server-Provided Nonces](#server-provided-nonces) requires the nonce handling.
+
+#### Single-Use Enforcement
+
+Single-use proof enforcement requires state. The server must record each accepted `jti` value or nonce and check new proofs against that record. The check and the record must happen as a single operation on state shared by all server instances that may receive the same value. Otherwise, two concurrent requests carrying the same proof can each pass the check before either is recorded, and both are accepted. The state is short-lived because a value is tracked only for as long as the proof would be accepted.
+
+The tracked value is either a jti chosen by the client or a nonce chosen by the server. The server cannot control the content of a jti. A nonce is under the server's control, and can carry information that limits where it is accepted. The server can encode a client or instance identifier in a nonce and accept the nonce only from that client or at that instance. The record of a nonce's use must be shared by all instances that can accept it. If a nonce is accepted only by the instance that issued it, or if all requests from a given client reach a single instance, the check is local.
+
+Nonces are opaque to clients, consequently nonce structure does not affect interoperability.
+
+Single-use nonces limit concurrency. A client keeps one nonce at a time ([RFC 9449 Section 8](https://www.rfc-editor.org/rfc/rfc9449.html#section-8)). When each nonce is accepted exactly once, concurrent requests from the same client carry the same nonce, and all but one must retry.
+
+#### Choosing a Mitigation
+
+Choosing among these mitigations is a risk-based decision. Implementers should weigh the sensitivity of the operations their MCP server exposes against the operational cost of each mitigation. Servers handling sensitive or non-idempotent operations benefit most from single-use proof enforcement through strict per-request nonces or coordinated `jti` tracking. Servers exposing low-risk, idempotent operations may reasonably rely on the proof validity window alone. In every configuration, a DPoP-bound access token provides stronger protection than a bearer token.
 ### Key Storage
 
 Clients MUST protect DPoP private keys using appropriate security measures. If hardware security modules or secure enclaves are available, they SHOULD be used to protect private keys to prevent key extraction. If keys can be extracted and exfiltrated, an attacker who compromises the client can generate valid DPoP proofs.
