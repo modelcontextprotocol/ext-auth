@@ -18,9 +18,9 @@ This extension is fully backward compatible. A client that does not recognize th
 
 This extension is OPTIONAL for MCP implementations. When supported:
 
-- Implementations MUST conform to all requirements specified in this extension
-- This extension applies to every MCP transport, including stdio
-- This extension applies to protocol revision 2026-07-28
+- Implementations MUST conform to all requirements specified in this extension.
+- This extension applies to every MCP transport, including stdio.
+- This extension applies to protocol revision 2026-07-28.
 
 ### Standards Compliance
 
@@ -64,19 +64,23 @@ The fields of the envelope are defined as follows:
 - `authorizationContextId` (string, OPTIONAL). A server-issued correlation handle. When the server includes this field, the client MUST echo it on retry as described in "Retry Echo via `_meta`". The handle is not authorization material, and the server MUST NOT rely on it for authorization decisions.
 - `remediationHints` (array of objects, OPTIONAL). Structured remediation hints. Each hint is an object with a `type` field (string, REQUIRED) naming the remediation mechanism, and zero or more additional members whose names and shapes are determined by the value of `type`. Clients MUST ignore remediation hints whose `type` they do not recognize. This member MUST NOT be present when `remediation` is `unavailable` or `undisclosed`. A `remediation` of `available` does not require it, because a transport-level challenge or the response shape itself may carry the remediation.
 
+A call issued to continue or recover an earlier request is a retry, including an agent repeating it in response to a denial. Examples are a repeat after a timeout, a restart or a completed remediation. A fresh user instruction or independently triggered application action can initiate a new call with the same arguments. The client makes that distinction. The server applies authorization to every call. Repeating `tasks/get` for a task the client holds is not a retry.
+
 The presence of the envelope means the requested operation has not been performed. A server MUST NOT attach the envelope to a response in which the operation partially executed. A failure occurring after the operation has begun is reported as an ordinary failure of the operation, without the envelope.
 
 ## Where the Envelope Attaches
 
 The envelope attaches to whichever result or JSON-RPC error the server uses to express the denial, so its location depends on the case.
 
-| #   | Case                                                                                         | Response on `tools/call`                                                       | Response on `resources/read` and `prompts/get`                            | `remediation`                  | Envelope                                                      |
-| :-- | :------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------- | :------------------------------------------------------------------------ | :----------------------------- | :------------------------------------------------------------ |
-| 1   | The user must complete an interaction at a URL, and the client declared `elicitation.url`    | `InputRequiredResult`                                                          | `InputRequiredResult`                                                     | `available`                    | With a `url` hint                                             |
-| 2   | Remediation is proceeding in the background, and the client has declared Tasks support       | `CreateTaskResult`, and each `tasks/get` result while the task is non-terminal | Not available, see below                                                  | `available`                    | With a `task` hint                                            |
-| 3   | A new credential is needed and the server does not carry the remedy in a transport challenge | `CallToolResult` with `isError: true`                                          | JSON-RPC error                                                            | `available`                    | With an `authorization_remediation` hint                      |
-| 4   | The denial is final, or a remedy may exist that the server does not offer                    | `CallToolResult` with `isError: true`                                          | JSON-RPC error                                                            | `unavailable` or `undisclosed` | With no hints                                                 |
-| 5   | On HTTP, the server carries the remedy in a transport challenge                              | HTTP status line and `WWW-Authenticate`, optionally with a JSON-RPC error      | HTTP status line and `WWW-Authenticate`, optionally with a JSON-RPC error | `available`                    | Optional, with or without an `authorization_remediation` hint |
+| #   | Case                                                                                         | Response on `tools/call`                                                                                                                                  | Response on `resources/read` and `prompts/get`                            | `remediation`                  | Envelope                                                      |
+| :-- | :------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------ | :----------------------------- | :------------------------------------------------------------ |
+| 1   | The user must complete an interaction at a URL, and the client declared `elicitation.url`    | `InputRequiredResult`                                                                                                                                     | `InputRequiredResult`                                                     | `available`                    | With a `url` hint                                             |
+| 2   | Remediation is proceeding in the background, and the client has declared Tasks support       | While the task is non-terminal and not yet being carried out: the `CreateTaskResult`, each `tasks/get` result and each `notifications/tasks` notification | Not available, see below                                                  | `available`                    | With a `task` hint                                            |
+| 3   | A new credential is needed and the server does not carry the remedy in a transport challenge | `CallToolResult` with `isError: true`                                                                                                                     | JSON-RPC error                                                            | `available`                    | With an `authorization_remediation` hint                      |
+| 4   | The denial is final, or a remedy may exist that the server does not offer                    | `CallToolResult` with `isError: true`                                                                                                                     | JSON-RPC error                                                            | `unavailable` or `undisclosed` | With no hints                                                 |
+| 5   | On HTTP, the server carries the remedy in a transport challenge                              | HTTP status line and `WWW-Authenticate`, optionally with a JSON-RPC error                                                                                 | HTTP status line and `WWW-Authenticate`, optionally with a JSON-RPC error | `available`                    | Optional, with or without an `authorization_remediation` hint |
+
+A `tools/call` whose remedy is decided out of band but that did not declare `io.modelcontextprotocol/tasks` is answered as the start of Use Case 1 describes.
 
 In case 5, where the server also sends the envelope, the transport challenge is authoritative for the remedy and the envelope adds the classification. Where it sends the challenge alone, the response has no body and therefore no envelope. Every challenge below means `reason: insufficient_authorization` and `remediation: available`, and differs only in which parameter carries the remedy.
 
@@ -123,7 +127,19 @@ This use case covers denials where the client's credential is valid and does not
 
 This extension defines two such interactions. The server indicates which one applies with a `remediationHints` entry of type `url` or `task`. In the first, the interaction is with the user at the client, who opens a URL and completes it while the request is in flight. In the second, the interaction is with someone else, such as a reviewer, a policy engine or a ticketing system, and the decision can outlive the response.
 
-### Interaction 1 — Completed by the User at a URL
+A request carries the client's capabilities, so the server knows which interactions it can offer:
+
+| Remedy                         | Capability the request must declare | Methods                                                           |
+| :----------------------------- | :---------------------------------- | :---------------------------------------------------------------- |
+| Completed by the user at a URL | `elicitation.url`                   | `tools/call`, `resources/read`, `prompts/get`                     |
+| Decided out of band            | `io.modelcontextprotocol/tasks`     | `tools/call` only, because the other methods do not support tasks |
+
+When the denied request did not declare the capability that the remedy needs, the server has no interaction to offer it:
+
+- The server sets `remediation` to `undisclosed` and describes the remedy in the result's `content` or the error's `message`. The server MUST NOT use `unavailable`, because the remedy exists.
+- On `tools/call`, when the missing capability is `io.modelcontextprotocol/tasks`, a server that uses out-of-band approval for that call instead returns the `-32021` (Missing Required Client Capability) error, as Out-of-Band Approval requires, in the form the Tasks extension specifies, naming `io.modelcontextprotocol/tasks` under `data.requiredCapabilities.extensions`. That error reports a missing capability rather than an authorization denial, so it does not use `-31403` and carries no envelope.
+
+### Remediation at a URL
 
 A representative example is a file picker in a cloud storage service, where the user's OAuth token is unchanged and the server records an approval tied to the user.
 
@@ -183,9 +199,13 @@ After the user completes the approval, the client retries the original request. 
 }
 ```
 
-### Interaction 2 — Decided Out of Band
+### Out-of-Band Approval
 
-The decision is reached outside the request and can outlive the response. A server that denies a request on authorization grounds and can remedy it only through such a decision MUST NOT carry out the request while the decision is pending. It returns a task that holds the request instead. The result is a `CreateTaskResult`, and its envelope MUST include a `remediationHints` entry of type `task`. The Tasks extension requires that a server never return a task to a client that has not declared it, so this interaction is available only when the denied request declared `io.modelcontextprotocol/tasks` in its client capabilities.
+Support for out-of-band approval is OPTIONAL. A server that uses this interaction to resolve a denied `tools/call` MUST follow [Out-of-Band Approval](./out-of-band-approval.mdx). When the request declares Tasks support, the server signals this interaction with the `task` remediation hint if the task is still pending when the server sends the `CreateTaskResult`.
+
+The decision is reached outside the request and can outlive the response. A server that denies a request on authorization grounds and can remedy it only through such a decision MUST NOT carry out the request while the decision is pending. When it uses this interaction and the request declared Tasks support, it returns a task that holds the request instead. The result is a `CreateTaskResult`, and while the task is non-terminal and the server has not begun carrying out the request, its envelope MUST include a `remediationHints` entry of type `task`. The Tasks extension requires that a server never return a task to a client that has not declared it, so this interaction is available only when the denied request declared `io.modelcontextprotocol/tasks` in its client capabilities.
+
+Unlike remediation at a URL, after which the client retries the request, here the server holds the original call: the client does not retry it, has nothing to echo, and follows the task by its `taskId`.
 
 ```json
 {
@@ -195,6 +215,7 @@ The decision is reached outside the request and can outlive the response. A serv
     "resultType": "task",
     "taskId": "task_3f91b2",
     "status": "working",
+    "statusMessage": "This call requires approval.",
     "createdAt": "2026-04-20T10:30:00Z",
     "lastUpdatedAt": "2026-04-20T10:30:00Z",
     "ttlMs": 604800000,
@@ -203,7 +224,6 @@ The decision is reached outside the request and can outlive the response. A serv
       "io.modelcontextprotocol/authorization": {
         "reason": "insufficient_authorization",
         "remediation": "available",
-        "authorizationContextId": "authzctx_9e4c02b1",
         "remediationHints": [{ "type": "task" }]
       }
     }
@@ -211,32 +231,9 @@ The decision is reached outside the request and can outlive the response. A serv
 }
 ```
 
-While the task is not in a terminal state, the server MUST repeat the envelope on every `tasks/get` result. A client that resumes polling after a restart holds only the `taskId` it read from its own storage, and the response that created the task is gone, so without the repetition it cannot tell that the task is waiting on an authorization decision.
+While the task is non-terminal and the server has not begun carrying out the request, it MUST repeat the envelope on every `tasks/get` result and `notifications/tasks` notification. Once the server begins carrying out the request, it MUST NOT include the envelope on any later `CreateTaskResult`, `tasks/get` result or `notifications/tasks` notification, even while the task is still `working`, because the presence of the envelope means the operation has not been performed. A `tasks/get` result for the pending task carries the same envelope and `task` hint as the `CreateTaskResult` above. In a `notifications/tasks` notification, the envelope is in `params._meta`.
 
-```json
-{
-  "jsonrpc": "2.0",
-  "id": 61,
-  "result": {
-    "resultType": "complete",
-    "taskId": "task_3f91b2",
-    "status": "working",
-    "createdAt": "2026-04-20T10:30:00Z",
-    "lastUpdatedAt": "2026-04-20T10:30:00Z",
-    "ttlMs": 604800000,
-    "_meta": {
-      "io.modelcontextprotocol/authorization": {
-        "reason": "insufficient_authorization",
-        "remediation": "available",
-        "authorizationContextId": "authzctx_9e4c02b1",
-        "remediationHints": [{ "type": "task" }]
-      }
-    }
-  }
-}
-```
-
-The task holds the original request, so the client does not retry it and there is nothing to echo. When the decision allows the request, the server evaluates authorization afresh and then carries it out, and the task reaches `completed` with the outcome in its `result` field. When the decision refuses it, the task also reaches `completed`, because a refusal is an outcome of the call rather than a failure of the task, and the `result` field carries the denial.
+When the decision allows the request, the server evaluates authorization afresh. It carries out the request only if current policy allows it, as Out-of-Band Approval specifies, and the task then reaches `completed` with the outcome in its `result` field. When the decision refuses it, the task also reaches `completed`, because a refusal is an outcome of the call rather than a failure of the task, and the `result` field carries the denial.
 
 ```json
 {
@@ -253,23 +250,30 @@ The task holds the original request, so the client does not retry it and there i
       "resultType": "complete",
       "isError": true,
       "content": [
-        { "type": "text", "text": "The access request was not approved." }
+        {
+          "type": "text",
+          "text": "The access request was not approved. The tool did not run, and nothing took effect."
+        }
       ],
       "_meta": {
         "io.modelcontextprotocol/authorization": {
           "reason": "insufficient_authorization",
-          "remediation": "unavailable",
-          "authorizationContextId": "authzctx_9e4c02b1"
-        }
+          "remediation": "unavailable"
+        },
+        "io.modelcontextprotocol/tool-approval-disposition": "denied-not-executed"
       }
     }
   }
 }
 ```
 
-This extension defines how an authorization denial is expressed while a decision is pending and once it has been made. How the server manages the pending decision, including how it records what was requested and how it guarantees the request runs no more than once, is outside its scope.
+This page defines how an authorization denial is expressed while a decision is pending and once it has been made. How the server manages the pending decision, including what it records about the request, how it guarantees that the request runs no more than once, and what the completed task reports, is specified in [Out-of-Band Approval](./out-of-band-approval.mdx).
 
-A server knows which interactions are open to it, because a request carries the client's capabilities. On `tools/call`, the server has no interaction to offer when the denied request did not declare the capability that the remedy needs. A remedy completed by the user at a URL needs `elicitation.url`, and a remedy decided out of band needs `io.modelcontextprotocol/tasks`. On `resources/read` and `prompts/get`, which do not support tasks, the server has no interaction to offer when the denied request did not declare `elicitation.url`. In both cases, the server sets `remediation` to `undisclosed` and describes the remedy in the result's `content` or the error's `message`. The server MUST NOT use `unavailable` in either case, because the remedy exists.
+A client that uses this interaction follows [Client Requirements](./out-of-band-approval.mdx#client-requirements) in Out-of-Band Approval. In brief, it:
+
+- Keeps the `taskId`, because repeating the call starts a new operation rather than finding the task.
+- Answers outstanding input with `tasks/update`.
+- Reads the outcome from `tasks/get` or a task notification, even when the first response is already terminal, because that response never carries the result.
 
 ## Use Case 2 — New Credential Issuance with Broader Authorization
 
@@ -441,7 +445,7 @@ The client constructs an OAuth authorization request from the `authorization_det
 
 ## Denials with No Remediation Hints
 
-A terminal denial carries no hints and sets `remediation: "unavailable"`:
+When no remediation exists, a terminal denial carries no hints and sets `remediation: "unavailable"`:
 
 ```json
 {
@@ -464,7 +468,7 @@ A terminal denial carries no hints and sets `remediation: "unavailable"`:
 }
 ```
 
-A server that will not reveal the remedy, or cannot offer it to this client, sends the same result with `remediation` set to `undisclosed`. When the server cannot offer the remedy, the result's `content` can say "Ask the workspace owner to add you to this workspace." The `authorizationContextId` is still useful on both, because a caller who asks why the request failed needs something to quote.
+A server that will not reveal the remedy, or cannot offer it to this client, sends the same result with `remediation` set to `undisclosed`. When the server cannot offer the remedy, the result's `content` can say "Ask the workspace owner to add you to this workspace." The `authorizationContextId` is still useful on both, because a caller who asks why the request failed needs something to quote. The start of Use Case 1 describes the one exception, for a `tools/call` that did not declare Tasks support.
 
 On `resources/read` and `prompts/get`, a terminal denial is a JSON-RPC error:
 
