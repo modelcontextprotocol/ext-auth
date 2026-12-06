@@ -36,7 +36,7 @@ This extension is identified as: `io.modelcontextprotocol/actionable-denials`. C
 
 ## Authorization Denial Envelope
 
-When an MCP server expresses an authorization denial as a result, it SHOULD include an authorization denial envelope in the `_meta` field of the result. When it expresses the denial as a JSON-RPC error, it SHOULD include the envelope in a `_meta` object inside the error's `data` member. In both locations, the envelope uses the key `io.modelcontextprotocol/authorization`. The envelope is a single object. Its shape does not vary with the transport, nor with the response that carries it.
+When an MCP server expresses an authorization denial as a result, it SHOULD include an authorization denial envelope in the `_meta` field of the result. When it expresses the denial as a JSON-RPC error, it SHOULD include the envelope in a `_meta` object inside the error's `data` member. In both locations, the envelope uses the key `io.modelcontextprotocol/actionable-denials`. The envelope is a single object. Its shape does not vary with the transport, nor with the response that carries it.
 
 The shape of the envelope is:
 
@@ -167,7 +167,7 @@ Example denial:
     },
     "requestState": "eyJhcHByb3ZhbCI6ImZsZF8xMjM0NSJ9",
     "_meta": {
-      "io.modelcontextprotocol/authorization": {
+      "io.modelcontextprotocol/actionable-denials": {
         "reason": "insufficient_authorization",
         "remediation": "available",
         "authorizationContextId": "authzctx_7c5d1d79",
