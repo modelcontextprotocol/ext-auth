@@ -221,7 +221,7 @@ Unlike remediation at a URL, after which the client retries the request, here th
     "ttlMs": 604800000,
     "pollIntervalMs": 5000,
     "_meta": {
-      "io.modelcontextprotocol/authorization": {
+      "io.modelcontextprotocol/actionable-denials": {
         "reason": "insufficient_authorization",
         "remediation": "available",
         "remediationHints": [{ "type": "task" }]
@@ -256,7 +256,7 @@ When the decision allows the request, the server evaluates authorization afresh.
         }
       ],
       "_meta": {
-        "io.modelcontextprotocol/authorization": {
+        "io.modelcontextprotocol/actionable-denials": {
           "reason": "insufficient_authorization",
           "remediation": "unavailable"
         },
@@ -388,7 +388,7 @@ On stdio there is no status line and no headers, so the result is the entire den
       }
     ],
     "_meta": {
-      "io.modelcontextprotocol/authorization": {
+      "io.modelcontextprotocol/actionable-denials": {
         "reason": "insufficient_authorization",
         "remediation": "available",
         "authorizationContextId": "authzctx_c17a3f5e",
@@ -458,7 +458,7 @@ When no remediation exists, a terminal denial carries no hints and sets `remedia
       { "type": "text", "text": "You do not have access to this workspace." }
     ],
     "_meta": {
-      "io.modelcontextprotocol/authorization": {
+      "io.modelcontextprotocol/actionable-denials": {
         "reason": "insufficient_authorization",
         "remediation": "unavailable",
         "authorizationContextId": "authzctx_2b7e9c"
@@ -481,7 +481,7 @@ On `resources/read` and `prompts/get`, a terminal denial is a JSON-RPC error:
     "message": "You do not have access to this resource.",
     "data": {
       "_meta": {
-        "io.modelcontextprotocol/authorization": {
+        "io.modelcontextprotocol/actionable-denials": {
           "reason": "insufficient_authorization",
           "remediation": "unavailable",
           "authorizationContextId": "authzctx_4f1a9d"

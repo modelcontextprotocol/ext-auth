@@ -34,7 +34,7 @@ Out-of-band approval defines no capability of its own. A client learns from a ca
 
   An approval-aware client treats an unrecognized value as possibly executed (see [Client Requirements](#client-requirements)).
 
-- `io.modelcontextprotocol/authorization` (object). The Actionable Denials envelope (see [Denial Envelope](#denial-envelope)). Actionable Denials defines how a client handles unrecognized values.
+- `io.modelcontextprotocol/actionable-denials` (object). The Actionable Denials envelope (see [Denial Envelope](#denial-envelope)). Actionable Denials defines how a client handles unrecognized values.
 
 ## Terminology
 
@@ -83,7 +83,7 @@ The decision is a requestable denial. The server creates a task, returns it inst
     "ttlMs": 604800000,
     "pollIntervalMs": 15000,
     "_meta": {
-      "io.modelcontextprotocol/authorization": {
+      "io.modelcontextprotocol/actionable-denials": {
         "reason": "insufficient_authorization",
         "remediation": "available",
         "remediationHints": [{ "type": "task" }]
@@ -307,7 +307,7 @@ Failures before the claim, each carrying the error that Failure gives:
 
 ### Denial Envelope
 
-The server includes the Actionable Denials envelope under `io.modelcontextprotocol/authorization`, with `reason: "insufficient_authorization"` while a task is pending. Actionable Denials defines the envelope's meaning and lifetime. This page fixes where that lifetime ends. It ends at the execution claim, which is where, in Actionable Denials' terms, the server begins carrying out the request.
+The server includes the Actionable Denials envelope under `io.modelcontextprotocol/actionable-denials`, with `reason: "insufficient_authorization"` while a task is pending. Actionable Denials defines the envelope's meaning and lifetime. This page fixes where that lifetime ends. It ends at the execution claim, which is where, in Actionable Denials' terms, the server begins carrying out the request.
 
 - **Terminal denial.** On a terminal denial, the envelope appears only in the `_meta` of the `CallToolResult` in the task's `result` field, and carries no hints. The table under Before the execution claim, above, gives its `remediation`.
 - **At the claim.** The server SHOULD send a `notifications/tasks` notification to subscribers when it claims.
