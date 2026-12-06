@@ -23,6 +23,7 @@ The directory that holds an extension's specification shows its stage: `specific
 Experimental extensions may change or be withdrawn at any time, without notice.
 
 - [Actionable Denials](./specification/experimental/actionable-denials.mdx)
+  - [Out-of-Band Approval](./specification/experimental/out-of-band-approval.mdx), the optional task interaction of Actionable Denials
 
 ## Governance
 
