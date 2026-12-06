@@ -24,6 +24,8 @@ Experimental extensions may change or be withdrawn at any time, without notice.
 
 - [Actionable Denials](./specification/experimental/actionable-denials.mdx)
   - [Out-of-Band Approval](./specification/experimental/out-of-band-approval.mdx), the optional task interaction of Actionable Denials
+- [DPoP Profile for MCP](./specification/experimental/dpop.mdx)
+- [Workload Identity Federation](./specification/experimental/workload-identity-federation.mdx)
 
 ## Governance
 
