@@ -113,11 +113,11 @@ Example Authorization Server Metadata:
   "issuer": "https://auth.example.com",
   "authorization_endpoint": "https://auth.example.com/authorize",
   "token_endpoint": "https://auth.example.com/token",
-  "dpop_signing_alg_values_supported": ["ES256", "PS256"]
+  "dpop_signing_alg_values_supported": ["RS256", "PS256"]
 }
 ```
 
-**Note on Algorithm Selection:** While this specification does not mandate specific algorithms, authorization servers and clients SHOULD support modern, secure algorithms such as ES256 (ECDSA using P-256 and SHA-256). Implementations should avoid deprecated or weak algorithms. The security considerations of chosen algorithms are beyond the scope of this specification; implementers should consult current cryptographic best practices.
+**Note on Algorithm Selection:** While this specification does not mandate specific algorithms, authorization servers and clients SHOULD support modern, secure algorithms such as RS256. Implementations should avoid deprecated or weak algorithms. The security considerations of chosen algorithms are beyond the scope of this specification; implementers should consult current cryptographic best practices.
 
 ## Client Registration Metadata
 
@@ -141,7 +141,7 @@ Example Protected Resource Metadata for a server that requires DPoP:
 {
   "resource": "https://mcp.example.com/mcp",
   "authorization_servers": ["https://auth.example.com"],
-  "dpop_signing_alg_values_supported": ["ES256", "PS256"],
+  "dpop_signing_alg_values_supported": ["RS256", "PS256"],
   "dpop_bound_access_tokens_required": true
 }
 ```
@@ -156,7 +156,7 @@ Example challenge:
 
 ```
 HTTP/1.1 401 Unauthorized
-WWW-Authenticate: DPoP algs="ES256 PS256",
+WWW-Authenticate: DPoP algs="RS256 PS256",
   resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource/mcp"
 ```
 
@@ -166,7 +166,7 @@ Example challenge from a server accepting both schemes and indicating the requir
 HTTP/1.1 401 Unauthorized
 WWW-Authenticate: Bearer scope="files:read",
   resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource/mcp",
-  DPoP algs="ES256 PS256", scope="files:read",
+  DPoP algs="RS256 PS256", scope="files:read",
   resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource/mcp"
 ```
 
@@ -183,7 +183,7 @@ Below is an example of a decoded DPoP proof JWT suitable for an MCP request:
 ```json
 {
   "typ": "dpop+jwt",
-  "alg": "ES256",
+  "alg": "RS256",
   "jwk": {
     "kty": "EC",
     "x": "l8tFrhx-34tV3hRICRDY9zCkDlpBhF42UQUfWVAWBFs",
@@ -226,7 +226,7 @@ When the MCP server requires a nonce, it responds with the `use_dpop_nonce` erro
 HTTP/1.1 401 Unauthorized
 WWW-Authenticate: DPoP error="use_dpop_nonce",
   error_description="Resource server requires nonce in DPoP proof",
-  algs="ES256 PS256",
+  algs="RS256 PS256",
   resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource/mcp"
 DPoP-Nonce: eyJ7S_zG.eyJH0-Z.HX4w-7v
 Content-Type: application/json
@@ -247,7 +247,7 @@ When proof validation fails, the MCP server returns an error response:
 HTTP/1.1 401 Unauthorized
 WWW-Authenticate: DPoP error="invalid_dpop_proof",
   error_description="DPoP proof htu does not match the request URI",
-  algs="ES256 PS256",
+  algs="RS256 PS256",
   resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource/mcp"
 Content-Type: application/json
 
@@ -324,7 +324,7 @@ Browser-based clients SHOULD use the Web Crypto API with non-extractable keys to
 
 Only asymmetric signature algorithms MUST be used for DPoP proofs. Symmetric algorithms and the `none` algorithm MUST NOT be permitted as specified in [RFC 9449 Section 11.6](https://datatracker.ietf.org/doc/html/rfc9449#section-11.6).
 
-**Open Question:** This specification does not mandate a minimum algorithm strength floor (e.g., requiring ES256 or better). Implementers should carefully evaluate which algorithms to support based on current cryptographic best practices and their security requirements. A future revision of this specification may provide more specific algorithm recommendations.
+**Open Question:** This specification does not mandate a minimum algorithm strength floor (e.g., requiring RS256 or better). Implementers should carefully evaluate which algorithms to support based on current cryptographic best practices and their security requirements. A future revision of this specification may provide more specific algorithm recommendations.
 
 ### Replay Detection Without State
 
